@@ -20,8 +20,11 @@ export function createCompiler(
   options: CompilerOptions,
   callback: (result: { code: string; externals: string[] }) => Promise<void> | void,
 ): Compiler | null {
-  const rspackOptions = resolveRspackOptions(options)
-  const isWatch = rspackOptions.watch === true
+  // `watch` stays out of the options handed to `rspack()`: the compiler is started below with
+  // `compiler.watch()` / `compiler.run()`, and `rspack(options)` without a callback warns when
+  // `watch` is set.
+  const { watch, ...rspackOptions } = resolveRspackOptions(options)
+  const isWatch = watch === true
 
   async function handler(err: Error | null, stats?: rspackCore.Stats): Promise<void> {
     const id = '[rspack:mock]'
