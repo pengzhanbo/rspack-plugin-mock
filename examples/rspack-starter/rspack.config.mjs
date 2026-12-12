@@ -17,6 +17,11 @@ export default {
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+    extensionAlias: {
+      '.js': ['.ts', '.js'],
+      '.mjs': ['.mts', '.mjs'],
+      '.cjs': ['.cts', '.cjs'],
+    },
   },
   devServer: {
     proxy: [
