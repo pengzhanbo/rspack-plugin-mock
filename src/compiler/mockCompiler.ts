@@ -67,6 +67,7 @@ export class MockCompiler extends EventEmitter {
       entryFile: this.entryFile,
       alias,
       watch: true,
+      logger: this.options.logger,
     }
 
     this.compiler = createCompiler(options, async ({ code }) => {

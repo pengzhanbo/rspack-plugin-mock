@@ -1,8 +1,9 @@
 import type { Compiler, RspackOptions, RspackPluginInstance } from '@rspack/core'
+import type { Logger } from '../core/logger.js'
 import { createRequire, isBuiltin } from 'node:module'
 import process from 'node:process'
 import * as rspackCore from '@rspack/core'
-import ansis from 'ansis'
+import { createLogger } from '../core/logger.js'
 import { getPackageDepList, vfs } from '../utils/index.js'
 
 const require = createRequire(import.meta.url)
@@ -14,45 +15,56 @@ export interface CompilerOptions {
   plugins: RspackPluginInstance[]
   alias?: Record<string, false | string | (string | false)[]>
   watch?: boolean
+  logger?: Logger
 }
 
 export function createCompiler(
   options: CompilerOptions,
   callback: (result: { code: string; externals: string[] }) => Promise<void> | void,
+  onError?: (error: Error) => void,
 ): Compiler | null {
   // `watch` stays out of the options handed to `rspack()`: the compiler is started below with
   // `compiler.watch()` / `compiler.run()`, and `rspack(options)` without a callback warns when
   // `watch` is set.
   const { watch, ...rspackOptions } = resolveRspackOptions(options)
   const isWatch = watch === true
+  const logger = options.logger ?? createLogger('rspack:mock')
+
+  function fail(message: string): void {
+    logger.error(message)
+    onError?.(new Error(message))
+  }
 
   async function handler(err: Error | null, stats?: rspackCore.Stats): Promise<void> {
-    const id = '[rspack:mock]'
-    const logError = (...args: any[]): void => {
-      if (stats) {
-        stats.compilation.getLogger(id).error(...args)
-      } else {
-        console.error(ansis.red(id), ...args)
-      }
-    }
-
     if (err) {
-      logError(err.stack ?? err)
-      if ('details' in err) {
-        logError(err.details)
-      }
+      fail(
+        [err.stack ?? err.message, 'details' in err ? String(err.details) : ''].join('\n').trim(),
+      )
       return
     }
 
-    if (stats?.hasErrors()) {
-      const info = stats.toJson()
-      logError(info.errors)
+    if (!stats) {
+      return
     }
+
+    // Compilation failures leave the output file unwritten (in production mode `emitOnErrors`
+    // defaults to `false`), so bail out before reading the virtual output file.
+    if (stats.hasErrors()) {
+      const errors = stats.toJson({ all: false, errors: true }).errors ?? []
+      fail(errors.map((error) => error.message).join('\n'))
+      return
+    }
+
+    if (!vfs.existsSync('/output.js')) {
+      fail('compiled asset `/output.js` was not found in the virtual file system')
+      return
+    }
+
     const code = vfs.readFileSync('/output.js', 'utf-8') as string
     const externals: string[] = []
 
     if (!isWatch) {
-      const modules = stats?.toJson().modules ?? []
+      const modules = stats.toJson().modules ?? []
       const aliasList = Object.keys(options.alias ?? {}).map((key) => key.replace(/\$$/g, ''))
       for (const { name } of modules) {
         if (name?.startsWith('external')) {
@@ -85,10 +97,14 @@ export function createCompiler(
 export function transformWithRspack(
   options: Omit<CompilerOptions, 'watch'>,
 ): Promise<{ code: string; externals: string[] }> {
-  return new Promise((resolve) => {
-    createCompiler({ ...options, watch: false }, (result) => {
-      resolve(result)
-    })
+  return new Promise((resolve, reject) => {
+    createCompiler(
+      { ...options, watch: false },
+      (result) => {
+        resolve(result)
+      },
+      reject,
+    )
   })
 }
 
@@ -128,6 +144,12 @@ function resolveRspackOptions({
     resolve: {
       alias,
       extensions: ['.js', '.ts', '.cjs', '.mjs', '.json5', '.json'],
+      // mock files written in TypeScript usually reference each other with `.js` specifiers
+      extensionAlias: {
+        '.js': ['.ts', '.js'],
+        '.mjs': ['.mts', '.mjs'],
+        '.cjs': ['.cts', '.cjs'],
+      },
     },
     plugins,
     output: {
