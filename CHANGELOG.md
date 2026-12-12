@@ -1,3 +1,13 @@
+## [2.2.1](https://github.com/pengzhanbo/rspack-plugin-mock/compare/v2.2.0...v2.2.1) (2026-12-12)
+
+### Bug Fixes
+
+- don't pass `watch` to `rspack()` in createCompiler ([#18](https://github.com/pengzhanbo/rspack-plugin-mock/issues/18)) ([d3972eb](https://github.com/pengzhanbo/rspack-plugin-mock/commit/d3972eb988f1c6b352891c12865860cb20d8f528))
+
+### Features
+
+- enhance error handling ([b9fb9a3](https://github.com/pengzhanbo/rspack-plugin-mock/commit/b9fb9a34311c63c1903392dbc9f35f2a06e44f31))
+
 # [2.2.0](https://github.com/pengzhanbo/rspack-plugin-mock/compare/v2.1.0...v2.2.0) (2026-08-10)
 
 ### Bug Fixes
